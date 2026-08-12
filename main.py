@@ -4,12 +4,14 @@ from dotenv import load_dotenv
 from caspian_sdk import CommClient
 
 from agent.orchestrator import (
+    initialize_application, 
     process_incoming_email,
     telegram_command,
 )
 
 
 load_dotenv()
+initialize_application()
 
 print(
     "Caspian key loaded:",

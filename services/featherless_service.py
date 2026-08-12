@@ -7,7 +7,6 @@ load_dotenv()
 # read api key
 API_KEY = os.getenv("FEATHERLESS_API_KEY")
 print("API key loaded:", API_KEY is not None)
-print("API key preview:", API_KEY[:8] + "...")
 # featherless ai endpoint
 API_URL = "https://api.featherless.ai/v1/chat/completions"
 def build_payload(subject,body):
@@ -76,23 +75,37 @@ def send_request_to_ai(payload):
         )
 
     return json.loads(content)
-def generate_reply_draft(subject, body):
+def generate_reply_draft(sender_name,subject, body,refinement_instructions=None):
+    recipient_name = sender_name or 'there'
+    refinement_text = ""
+    if refinement_instructions:
+        refinement_text =(
+            "\nRevision instructions:\n"
+            f"{refinement_instructions}\n"
+        )
     prompt = f"""
 You are a professional email assistant.
 
 Write a concise, polite reply to this email.
 
-Do not include placeholders such as [Sender's Name] or [Your Name].
-Sign the email as:
+Follow these rules exactly:
+- Return only the email body.
+- Do not include a subject line.
+- Do not use Markdown.
+- Do not use bold text, headings, or code fences.
+- Do not include placeholders.
+- Begin with: Dear {recipient_name},
+- Sign the email exactly as:
 
+Best regards,
 Johnson Nyabicha
 
-Email subject: {subject}
+Original email subject: 
+{subject}
 
-Email body:
+Original Email body:
 {body}
-
-Return only the draft text.
+{refinement_text}
 """
 
     payload = {
@@ -108,11 +121,23 @@ Return only the draft text.
         "Content-Type": "application/json"
     }
 
-    response = requests.post(API_URL, headers=headers, json=payload)
+    response = requests.post(API_URL, headers=headers, json=payload, timeout = 30)
     response.raise_for_status()
 
     data = response.json()
-    return data["choices"][0]["message"]["content"].strip()    
+    draft = data["choices"][0]["message"]["content"].strip() 
+    
+    # defensive cleanup if the model still returns Markdown.
+    draft = draft.replace("```text", "")
+    draft = draft.replace("```", "")
+    draft = draft.replace("**", "")
+    draft = draft.strip()
+    
+    # remove an unwanted subject line at the beginning.
+    lines = draft.splitlines()
+    if lines and lines[0].strip().lower().startswith("subject:"):
+        lines = lines[1:]
+    return "\n".join(lines).strip()
 def classify_email_with_llm(subject, body):
     print(f"Using API key: {API_KEY is not None}")
     payload = build_payload(subject, body)

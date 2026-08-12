@@ -5,6 +5,12 @@ from memory.email_repository import (
     get_email_summary,
     get_email
 )
+from memory.draft_repository import (
+    initialize_database as initialize_draft_database,
+    save_draft, 
+    get_draft, 
+    update_draft_status
+)
 from memory.deadline_repository import(
     initialize_database as initialize_deadline_database,
     save_deadline,
@@ -14,6 +20,10 @@ from services.featherless_service import(
     classify_email_with_llm, generate_reply_draft
 )
 from datetime import datetime, UTC ,timedelta
+def initialize_application():
+    initialize_database()
+    initialize_deadline_database()
+    initialize_draft_database()
 def calculate_remind_date(due_date_str):
     due_date = datetime.strptime(due_date_str, "%Y-%m-%d")
     remind_date = due_date - timedelta(days=3)
@@ -165,19 +175,117 @@ def telegram_command(command_text):
             _
         ) = email
 
-        draft = generate_reply_draft(subject, body)
-
+        draft = generate_reply_draft(sender_name=sender_name, subject=subject, body=body)
+        save_draft(email_id=email_id, draft_text=draft)
         return (
             f"To: {sender_name} <{sender_email}>\n"
             f"Subject: Re: {subject}\n\n"
-            f"{draft}"
+            f"{draft}\n\n"
+            "Draft status: pending"
         )
+    if command == "refine":
+        if len(parts) < 3:
+            return "Usage: refine <email_id> <instructions>"
+        try:
+            email_id = int(parts[1])
+        except ValueError:
+            return "Email ID must be a number."
+        refinement_instructions = " ".join(parts[2:])
+        email = get_email(email_id)
+        if not email:
+            return "Email not found."
+        (
+            _,
+            _,
+            sender_name, 
+            sender_email,
+            subject, 
+            body,
+            _, 
+            _,
+            _,
+            _,
+            _,
+            _
+        ) = email 
+        existing_draft = get_draft(email_id)
+        if not existing_draft:
+            return(
+                "No draft exists for this email. "
+                f"Create one first with: draft {email_id}"
+            )
+        if existing_draft["status"] == "sent":
+            return "This draft has already been sent and cannot be refined."
+        refined_draft = generate_reply_draft(
+            sender_name=sender_name,
+            subject=subject,
+            body=body,
+            refinement_instructions=refinement_instructions
+        )
+        save_draft(
+            email_id=email_id,
+            draft_text=refined_draft
+        )
+        return(
+            f"To: {sender_name} <{sender_email}>\n"
+            f"Subject: Re: {subject}\n\n"
+            f"{refined_draft}\n\n"
+            "Draft status: pending\n"
+            f"Refinement applied: {refinement_instructions}"
+        )
+    if command == "approve":
+        if len(parts)!= 2:
+            return "Usage: approve <email_id>"
+        try:
+            email_id = int(parts[1])
+        except:
+            return "Email ID  must be a number."
+        draft = get_draft(email_id)
+        if not draft:
+            return(
+                "No draft exists for this email. "
+                f"Create one first with: draft{email_id}"
+            )
+        if draft["status"] == "sent":
+            return "This draft has already been sent."
+        if draft["status"] == "approve":
+            return "This draft is already approved."
+        updated = update_draft_status(email_id, "approved")
+        if not updated:
+            return "The draft could not be approved. "
+        return(
+            f"Draft for email {email_id} approved.\n"
+            "It has not been sent yet."
+        )
+    if command == "cancel":
+        if len(parts)!=2:
+            return "Usage:cancel <email_id>"
+        try:
+            email_id = int(parts[1])
+        except ValueError:
+            return "Email ID must be a number. "
+        draft=get_draft(email_id)
+        
+        if not draft:
+            return "No draft exists for this email. "
+        if draft["status"] == "sent":
+            return "A sent draft cannot be cancelled."
+        if draft["status"] == "cancelled":
+            return "This draft is already cancelled."
+        updated = update_draft_status(email_id, "cancelled")
+        if not updated:
+            return "The draft could not be cancelled."
+        return f"Draft for email {email_id} cancelled."
+    
     if command == "help":
         return(
             "Available commands:\n"
             "summary <email_id> - Show email summary\n"
             "full <email_id> - Show full email body\n"
-            "draft <email_id> - Generate a reply draft\n"
+            "draft <email_id> - Generate and save a reply draft\n"
+            "refine <email_id> <instructions> - Revise a draft\n"
+            "approve <email_id> - Approve a draft\n"
+            "cancel <email_id> - Cancel a draft\n"
             "deadlines - List upcoming deadlines\n"
             "help - Show this message"
         )        
