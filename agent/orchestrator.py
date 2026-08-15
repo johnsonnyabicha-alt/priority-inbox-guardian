@@ -1,3 +1,4 @@
+import traceback
 from memory.email_repository import (
     initialize_database,
     email_exists,
@@ -53,6 +54,7 @@ def process_incoming_email(email_event):
         status=classification["status"],
         received_at=now,
         processed_at=now,
+        conversation_id = email_event.get("conversation_id")
     )
     if (
         classification["urgency"] == "action" 
@@ -77,7 +79,7 @@ def process_incoming_email(email_event):
         "tag": classification["tag"]
     }
     
-def telegram_command(command_text):
+def telegram_command(command_text, send_message=None):
     parts = command_text.split()
     # Handle empty inputs
     if not parts:
@@ -129,22 +131,14 @@ def telegram_command(command_text):
         if not email:
             return "Email not Found."
         
-        (email_id,
-        message_id,
-        sender_name,
-        sender_email,
-        subject,
-        body,
-        summary,
-        tag,
-        urgency,
-        status,
-        received_at,
-        processed_at) = email  
+        sender_name=email["sender_name"]
+        sender_email=email["sender_email"]
+        subject = email["subject"]
+        body = email["body"]
         return(
-            f"From: {sender_name} <{sender_email}>\n"
-            f"Subject: {subject}\n\n"
-            f"Body:\n{body}"
+            f"From: {email["sender_name"]} <{email["sender_email"]}>\n"
+            f"Subject: {email["subject"]}\n\n"
+            f"Body:\n{email["body"]}"
             )
     if command == "draft":
         if len(parts) != 2:
@@ -160,20 +154,10 @@ def telegram_command(command_text):
         if not email:
             return "Email not found."
 
-        (
-            _,
-            _,
-            sender_name,
-            sender_email,
-            subject,
-            body,
-            _,
-            _,
-            _,
-            _,
-            _,
-            _
-        ) = email
+        sender_name = email["sender_name"]
+        sender_email = email["sender_email"]
+        subject = email["subject"]
+        body = email["body"]
 
         draft = generate_reply_draft(sender_name=sender_name, subject=subject, body=body)
         save_draft(email_id=email_id, draft_text=draft)
@@ -194,20 +178,10 @@ def telegram_command(command_text):
         email = get_email(email_id)
         if not email:
             return "Email not found."
-        (
-            _,
-            _,
-            sender_name, 
-            sender_email,
-            subject, 
-            body,
-            _, 
-            _,
-            _,
-            _,
-            _,
-            _
-        ) = email 
+        sender_name = email["sender_name"]
+        sender_email = email["sender_email"]
+        subject = email["subject"]
+        body = email["body"]
         existing_draft = get_draft(email_id)
         if not existing_draft:
             return(
@@ -276,7 +250,84 @@ def telegram_command(command_text):
         if not updated:
             return "The draft could not be cancelled."
         return f"Draft for email {email_id} cancelled."
-    
+    if command == "send":
+        if len(parts) != 2:
+            return "Usage: send <email_id>"
+
+        try:
+            email_id = int(parts[1])
+        except ValueError:
+            return "Email ID must be a number."
+
+        draft_record = get_draft(email_id)
+
+        if not draft_record:
+            return (
+                "No draft exists for this email. "
+                f"Use draft {email_id} first."
+            )
+
+        draft_status = draft_record["status"]
+
+        if draft_status == "pending":
+            return (
+                "This draft is still pending approval. "
+                f"Use approve {email_id} first."
+            )
+
+        if draft_status == "cancelled":
+            return "This draft is cancelled and cannot be sent."
+
+        if draft_status == "sent":
+            return "This draft has already been sent."
+
+        if draft_status != "approved":
+            return f"This draft cannot be sent because its status is {draft_status}."
+
+        email_record = get_email(email_id)
+
+        if not email_record:
+            return "Original email not found."
+
+        conversation_id = email_record["conversation_id"]
+
+        if not conversation_id:
+            return (
+                "This email has no Caspian conversation ID, "
+                "so the reply cannot be sent."
+            )
+
+        if send_message is None:
+            return "Email sending is not available."
+
+        try:
+            send_result = send_message(
+                conversation_id,
+                text=draft_record["draft_text"],
+            )
+
+            print("Caspian send result:", send_result)
+
+        except Exception as error:
+            print("=== SEND FAILED ===")
+            print("Error type:", type(error).__name__)
+            print("Error details:", repr(error))
+            traceback.print_exc()
+
+            return (
+                "This email could not be sent. "
+                "The draft remains approved so you can try again."
+            )
+
+        updated = update_draft_status(email_id, "sent")
+
+        if not updated:
+            return (
+                "The email was sent, but the stored draft status "
+                "could not be updated."
+            )
+
+        return f"Approved draft for email {email_id} sent successfully."
     if command == "help":
         return(
             "Available commands:\n"
@@ -287,6 +338,7 @@ def telegram_command(command_text):
             "approve <email_id> - Approve a draft\n"
             "cancel <email_id> - Cancel a draft\n"
             "deadlines - List upcoming deadlines\n"
+            "send <email_id> - Send an approved draft\n"
             "help - Show this message"
         )        
     return "Unknown command."

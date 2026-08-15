@@ -56,6 +56,7 @@ def handle(message):
             "sender_email": sender_email,
             "subject": message.subject,
             "body": message.text,
+            "conversation_id":getattr(message, "conversation_id", None),
         }
 
         result = process_incoming_email(email_event)
@@ -80,7 +81,7 @@ def handle(message):
         return
 
     # Telegram text commands
-    reply = telegram_command(message.text)
+    reply = telegram_command(message.text, send_message=client.send_message )
     message.reply(reply)
 
 

@@ -2,7 +2,9 @@ import sqlite3
 from pathlib import Path 
 DB_PATH = Path(__file__).parent / 'email.db'
 def get_connection():
-    return sqlite3.connect(DB_PATH)
+    con= sqlite3.connect(DB_PATH)
+    con.row_factory = sqlite3.Row
+    return con
 def initialize_database():
     con = get_connection()
     cur = con.cursor()
@@ -20,9 +22,14 @@ def initialize_database():
         urgency TEXT, 
         status TEXT, 
         received_at TEXT,
-        processed_at TEXT
+        processed_at TEXT,
+        conversation_id TEXT
     )
     """)
+    cur.execute("PRAGMA table_info(emails)")
+    columns = {row["name"] for row in cur.fetchall()}
+    if "conversation_id" not in columns:
+        cur.execute("ALTER TABLE emails ADD COLUMN conversation_id TEXT")
     con.commit()
     con.close()
 def save_email(
@@ -36,7 +43,8 @@ def save_email(
     urgency,
     status, 
     received_at,
-    processed_at
+    processed_at,
+    conversation_id=None
     ):
         con = get_connection()
         cur = con.cursor()
@@ -51,8 +59,9 @@ def save_email(
             urgency,
             status, 
             received_at,
-            processed_at
-        )  VALUES(?,?,?,?,?,?,?,?,?,?,?)
+            processed_at,
+            conversation_id
+        )  VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
         """, (
             message_id,
             sender_name,
@@ -64,7 +73,8 @@ def save_email(
             urgency,
             status, 
             received_at,
-            processed_at
+            processed_at,
+            conversation_id
         ))
         email_id = cur.lastrowid 
         con.commit()
@@ -73,10 +83,29 @@ def save_email(
 def get_email(email_id):
     con = get_connection()
     cur = con.cursor()
-    cur.execute(""" SELECT * FROM emails WHERE email_id = ?""", (email_id,))
-    row = cur.fetchone()
+    cur.execute(
+        """
+        SELECT
+        email_id,
+        message_id,
+        sender_name,
+        sender_email, 
+        subject, 
+        body, 
+        summary, 
+        tag, 
+        urgency,
+        status, 
+        received_at, 
+        processed_at, 
+        conversation_id
+        FROM emails
+        WHERE email_id = ?
+        """,(email_id,), 
+    )
+    email = cur.fetchone()
     con.close()
-    return row
+    return email
 def get_email_summary(email_id):
     con = get_connection()
     cur = con.cursor()
