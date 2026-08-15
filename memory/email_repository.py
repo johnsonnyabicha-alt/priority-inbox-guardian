@@ -1,6 +1,10 @@
+import os 
 import sqlite3
 from pathlib import Path 
-DB_PATH = Path(__file__).parent / 'email.db'
+DEFAULT_DATA_DIR = Path(__file__).resolve().parent
+DATA_DIR = Path(os.getenv("DATA_DIR", str(DEFAULT_DATA_DIR)))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+DB_PATH = DATA_DIR / "email.db"
 def get_connection():
     con= sqlite3.connect(DB_PATH)
     con.row_factory = sqlite3.Row

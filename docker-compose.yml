@@ -1,0 +1,14 @@
+services:
+  guardian:
+    build:
+      context: .
+    image: priority-inbox-guardian:local
+    container_name: priority-inbox-guardian
+    env_file:
+      - .env
+    environment:
+      DATA_DIR: /app/data
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+    init: true

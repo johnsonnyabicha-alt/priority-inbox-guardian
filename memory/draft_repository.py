@@ -1,9 +1,13 @@
+import os 
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
 
-DRAFT_DB_PATH = Path(__file__).parent / "drafts.db"
+DEFAULT_DATA_DIR = Path(__file__).resolve().parent
+DATA_DIR = Path(os.getenv("DATA_DIR", str(DEFAULT_DATA_DIR)))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+DB_PATH = DATA_DIR / "drafts.db"
 
 VALID_STATUSES = {
     "pending",
@@ -14,7 +18,7 @@ VALID_STATUSES = {
 
 
 def get_connection():
-    connection = sqlite3.connect(DRAFT_DB_PATH)
+    connection = sqlite3.connect(DB_PATH)
     connection.row_factory = sqlite3.Row
     return connection
 

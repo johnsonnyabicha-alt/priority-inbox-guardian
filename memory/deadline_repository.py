@@ -1,8 +1,13 @@
+import os
 import sqlite3
 from pathlib import Path 
-DEADLINE_DB_PATH = Path(__file__).parent / 'deadlines.db'
+DEFAULT_DATA_DIR = Path(__file__).resolve().parent
+DATA_DIR = Path(os.getenv("DATA_DIR", str(DEFAULT_DATA_DIR)))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+DB_PATH = DATA_DIR / "deadline.db"
+
 def get_connection():
-    return sqlite3.connect(DEADLINE_DB_PATH)
+    return sqlite3.connect(DB_PATH)
 def initialize_database():
     con = get_connection()
     cur = con.cursor() 
