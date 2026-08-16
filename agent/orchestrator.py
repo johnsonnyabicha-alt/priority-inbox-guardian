@@ -1,4 +1,9 @@
 import traceback
+from memory.settings_repository import(
+    initialize_database as initialize_settings_database,
+    get_setting,
+    save_setting
+)
 from memory.email_repository import (
     initialize_database,
     email_exists,
@@ -25,6 +30,18 @@ def initialize_application():
     initialize_database()
     initialize_deadline_database()
     initialize_draft_database()
+    initialize_settings_database()
+TELEGRAM_CONVERSATION_KEY="telegram_conversation_id"
+def register_telegram_conversation(conversation_id):
+    if not conversation_id:
+        return False
+    save_setting(
+        TELEGRAM_CONVERSATION_KEY, 
+        conversation_id
+    )
+    return True 
+def get_telegram_conversation_id():
+    return get_setting(TELEGRAM_CONVERSATION_KEY)
 def calculate_remind_date(due_date_str):
     due_date = datetime.strptime(due_date_str, "%Y-%m-%d")
     remind_date = due_date - timedelta(days=3)
@@ -74,9 +91,13 @@ def process_incoming_email(email_event):
         )
     return {
         "stored": True,
+        "email_id":email_id,
+        "subject":subject,
         "summary": classification["summary"],
         "urgency": classification["urgency"],
-        "tag": classification["tag"]
+        "tag": classification["tag"],
+        "task_description":classification.get("task_description"),
+        "due_date":classification.get("due_date")
     }
     
 def telegram_command(command_text, send_message=None):

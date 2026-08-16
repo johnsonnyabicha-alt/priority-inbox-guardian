@@ -4,8 +4,10 @@ from dotenv import load_dotenv
 from caspian_sdk import CommClient
 
 from agent.orchestrator import (
+    get_telegram_conversation_id,
     initialize_application, 
     process_incoming_email,
+    register_telegram_conversation,
     telegram_command,
 )
 
@@ -72,6 +74,48 @@ def handle(message):
                 "Email processed successfully.\n"
                 f"Summary: {result.get('summary', 'No summary available.')}"
             )
+            if result.get("urgency") == "action":
+                telegram_conversation_id = (get_telegram_conversation_id())
+                if telegram_conversation_id:
+                    alert_lines = [
+                        "Action required",
+                        f"Email ID: {result["email_id"]}",
+                        f"Subject: {result["subject"]}",
+                        f"Summary: {result["summary"]}",
+                        f"Tag: {result["tag"]}"
+                    ]
+                    if result.get("due_date"):
+                        alert_lines.append(
+                            f"Due date: {result["due_date"]}"
+                        )
+                    alert_lines.extend(
+                        [
+                            "",
+                            "Available actions:",
+                            f"full {result["email_id"]}",
+                            f"draft {result["email_id"]}"
+                        ]
+                    )
+                    alert_text = "\n".join(alert_lines)
+                    try:
+                        send_result = client.send_message(
+                            telegram_conversation_id,
+                            text=alert_text
+                        )
+                        print(
+                            "Telegram alert sent: ",
+                            send_result
+                        )
+                    except Exception as error:
+                        print(
+                            "Telegram alert failed: ",
+                            repr(error)
+                        )
+                else:
+                    print(
+                        "Telegram alert skipped: "
+                        "no conversation ID registered."
+                    )
         else:
             message.reply(
                 "Email could not be processed.\n"
@@ -81,6 +125,14 @@ def handle(message):
         return
 
     # Telegram text commands
+    telegram_conversation_id = getattr(
+        message, 
+        "conversation_id",
+        None
+    )
+    register_telegram_conversation(
+        telegram_conversation_id
+    )
     reply = telegram_command(message.text, send_message=client.send_message )
     message.reply(reply)
 
