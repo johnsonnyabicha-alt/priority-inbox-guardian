@@ -100,7 +100,7 @@ def process_incoming_email(email_event):
         "due_date":classification.get("due_date")
     }
     
-def telegram_command(command_text, send_message=None):
+def telegram_command(command_text, reply_message=None):
     parts = command_text.split()
     # Handle empty inputs
     if not parts:
@@ -310,20 +310,20 @@ def telegram_command(command_text, send_message=None):
         if not email_record:
             return "Original email not found."
 
-        conversation_id = email_record["conversation_id"]
+        original_message_id= email_record["message_id"]
 
-        if not conversation_id:
+        if not original_message_id:
             return (
-                "This email has no Caspian conversation ID, "
+                "This email has no Caspian message ID, "
                 "so the reply cannot be sent."
             )
 
-        if send_message is None:
+        if reply_message is None:
             return "Email sending is not available."
 
         try:
-            send_result = send_message(
-                conversation_id,
+            send_result = reply_message(
+                original_message_id,
                 text=draft_record["draft_text"],
             )
 
@@ -347,8 +347,14 @@ def telegram_command(command_text, send_message=None):
                 "The email was sent, but the stored draft status "
                 "could not be updated."
             )
-
-        return f"Approved draft for email {email_id} sent successfully."
+        provider_status = send_result.get(
+            "status",
+            "approved"
+        )
+        return (
+            f"Approved draft for email {email_id} "
+            f"submitted for delivery. \n"
+            f"Caspian status: {provider_status} ")
     if command == "help":
         return(
             "Available commands:\n"

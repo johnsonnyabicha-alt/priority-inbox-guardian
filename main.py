@@ -36,8 +36,8 @@ def handle(message):
     One shared handler for all Caspian channels.
     """
 
-    # Email messages have a subject attribute
-    if getattr(message, "subject",None):
+    # Email messages have a channel attribute
+    if getattr(message, "channel",None) == "email":
         print("=== NEW EMAIL ===")
         print(message.sender)
         print(type(message.sender))
@@ -56,8 +56,8 @@ def handle(message):
             "message_id": message.id,
             "sender_name": sender_name,
             "sender_email": sender_email,
-            "subject": message.subject,
-            "body": message.text,
+            "subject": message.subject or "(No subject)",
+            "body": message.text or "",
             "conversation_id":getattr(message, "conversation_id", None),
         }
 
@@ -70,30 +70,30 @@ def handle(message):
             return
 
         if result.get("stored"):
-            message.reply(
-                "Email processed successfully.\n"
-                f"Summary: {result.get('summary', 'No summary available.')}"
+            print(
+                "Email processed successfully:",
+                result.get("summary")
             )
             if result.get("urgency") == "action":
                 telegram_conversation_id = (get_telegram_conversation_id())
                 if telegram_conversation_id:
                     alert_lines = [
                         "Action required",
-                        f"Email ID: {result["email_id"]}",
-                        f"Subject: {result["subject"]}",
-                        f"Summary: {result["summary"]}",
-                        f"Tag: {result["tag"]}"
+                        f"Email ID: {result['email_id']}",
+                        f"Subject: {result['subject']}",
+                        f"Summary: {result['summary']}",
+                        f"Tag: {result['tag']}"
                     ]
                     if result.get("due_date"):
                         alert_lines.append(
-                            f"Due date: {result["due_date"]}"
+                            f"Due date: {result['due_date']}"
                         )
                     alert_lines.extend(
                         [
                             "",
                             "Available actions:",
-                            f"full {result["email_id"]}",
-                            f"draft {result["email_id"]}"
+                            f"full {result['email_id']}",
+                            f"draft {result['email_id']}"
                         ]
                     )
                     alert_text = "\n".join(alert_lines)
@@ -117,24 +117,29 @@ def handle(message):
                         "no conversation ID registered."
                     )
         else:
-            message.reply(
-                "Email could not be processed.\n"
-                f"Reason: {result.get('reason', 'unknown error')}"
+            print(
+                "Email could not be processed.\n",
+                result.get("reason", "unknown error")
             )
-
-        return
-
+        return 
+    
     # Telegram text commands
-    telegram_conversation_id = getattr(
-        message, 
-        "conversation_id",
-        None
+    if getattr(message, "channel", None) == "telegram":
+        telegram_conversation_id = getattr(
+            message, 
+            "conversation_id",
+            None
+        )
+        register_telegram_conversation(
+            telegram_conversation_id
+        )
+        reply = telegram_command(message.text or "", reply_message=client.reply)
+        message.reply(reply)
+        return
+    print(
+        "Unsupported channel:",
+        getattr(message, "channel", None)
     )
-    register_telegram_conversation(
-        telegram_conversation_id
-    )
-    reply = telegram_command(message.text, send_message=client.send_message )
-    message.reply(reply)
 
 
 if __name__ == "__main__":
