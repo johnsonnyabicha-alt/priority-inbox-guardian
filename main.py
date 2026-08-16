@@ -1,5 +1,6 @@
 import os
 
+
 from dotenv import load_dotenv
 from caspian_sdk import CommClient
 
@@ -10,6 +11,9 @@ from agent.orchestrator import (
     register_telegram_conversation,
     telegram_command,
 )
+import threading 
+import time
+from services.reminder_service import send_due_reminders
 
 
 load_dotenv()
@@ -29,6 +33,40 @@ client.connect_telegram(
     bot_token=os.getenv("TELEGRAM_BOT_TOKEN")
 )
 
+REMINDER_CHECK_SECONDS = int(
+    os.getenv("REMINDER_CHECK_SECONDS", "300")
+)
+
+
+def reminder_worker():
+    while True:
+        try:
+            conversation_id = (
+                get_telegram_conversation_id()
+            )
+
+            if conversation_id:
+                sent_count = send_due_reminders(
+                    send_message=client.send_message,
+                    conversation_id=conversation_id,
+                    timezone_name=os.getenv(
+                        "APP_TIMEZONE",
+                        "Africa/Nairobi",
+                    ),
+                )
+
+                if sent_count:
+                    print(
+                        f"Sent {sent_count} deadline reminder(s)."
+                    )
+
+        except Exception as error:
+            print(
+                "Reminder worker failed:",
+                repr(error),
+            )
+
+        time.sleep(REMINDER_CHECK_SECONDS)
 
 @client.on_message
 def handle(message):
@@ -144,4 +182,11 @@ def handle(message):
 
 if __name__ == "__main__":
     print("Listening for email and Telegram messages...")
+    reminder_thread = threading.Thread(
+        target=reminder_worker,
+        name="deadline-reminder-worker",
+        daemon=True,
+    )
+
+    reminder_thread.start()
     client.listen()
